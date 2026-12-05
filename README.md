@@ -622,6 +622,13 @@ VSAG draws on the following works for graph construction, vector quantization, f
                 </a>
             </td>
             <td align="center">
+                <a href="https://github.com/geerniman">
+                    <img src="https://avatars.githubusercontent.com/u/111114031?v=4" width="100" alt="geerniman"/>
+                    <br />
+                    <sub><b>Geerniman</b></sub>
+                </a>
+            </td>
+            <td align="center">
                 <a href="https://github.com/hhy3">
                     <img src="https://avatars.githubusercontent.com/u/44047980?v=4" width="100" alt="hhy3"/>
                     <br />
@@ -658,6 +665,8 @@ VSAG draws on the following works for graph construction, vector quantization, f
                     <sub><b>mukejane</b></sub>
                 </a>
             </td>
+        </tr>
+        <tr>
             <td align="center">
                 <a href="https://github.com/nw9663644-eng">
                     <img src="https://avatars.githubusercontent.com/u/238131765?v=4" width="100" alt="nw9663644-eng"/>
