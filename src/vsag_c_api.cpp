@@ -1294,10 +1294,13 @@ vsag_index_knn_search_float32(const vsag_index_t* index,
                                static_cast<uint64_t>(k) / sizeof(int64_t),
             "result buffer size overflows");
         const std::string search_parameters(parameters);
-        // Bucket routing makes the native count scan_buckets_count instead of k. The output
-        // buffers are k per query by contract, so accept the larger count but truncate the copy.
+        // Bucket routing makes the native count scan_buckets_count instead of k, which can
+        // exceed the k-wide output rows. The buffers are k per query by contract, so the copy
+        // stays capped at k; the native count survives in out_counts[i] un-truncated, matching
+        // what the single-query entry point reports through vsag_search_result_t.
         const bool ivf_routing =
             is_ivf_index(index->index.get()) and routing_maximum(search_parameters) >= 0;
+        const int64_t reported = routing_maximum(search_parameters);
         for (uint64_t i = 0; i < num_queries; ++i) {
             auto query = vsag::Dataset::Make();
             query->Owner(false)
@@ -1324,7 +1327,10 @@ vsag_index_knn_search_float32(const vsag_index_t* index,
                             copy_n * sizeof(float));
             }
             if (out_counts != nullptr) {
-                out_counts[i] = std::min(count, k);
+                // IVF routing counts buckets, not k: report the native count (bounded by
+                // scan_buckets_count) so the caller can size a re-query; the copy above already
+                // delivered the first k of them.
+                out_counts[i] = ivf_routing and reported >= 0 ? count : std::min(count, k);
             }
         }
         return nullptr;
@@ -1423,11 +1429,13 @@ vsag_index_serialize_file(const vsag_index_t* index, const char* file_path) {
         }
         file.flush();
         if (not file.good()) {
-            return make_error(VSAG_INTERNAL_ERROR, VSAG_FILE_IO_PREFIX "failed to flush serialized file");
+            return make_error(VSAG_INTERNAL_ERROR,
+                              VSAG_FILE_IO_PREFIX "failed to flush serialized file");
         }
         file.close();
         if (file.fail()) {
-            return make_error(VSAG_INTERNAL_ERROR, VSAG_FILE_IO_PREFIX "failed to close serialized file");
+            return make_error(VSAG_INTERNAL_ERROR,
+                              VSAG_FILE_IO_PREFIX "failed to close serialized file");
         }
         return nullptr;
     });
@@ -1449,11 +1457,13 @@ vsag_index_deserialize_file(vsag_index_t* index, const char* file_path) {
             return make_error(deserialized.error());
         }
         if (file.bad() or file.fail()) {
-            return make_error(VSAG_READ_ERROR, VSAG_FILE_IO_PREFIX "failed to read serialized file");
+            return make_error(VSAG_READ_ERROR,
+                              VSAG_FILE_IO_PREFIX "failed to read serialized file");
         }
         file.close();
         if (file.fail()) {
-            return make_error(VSAG_READ_ERROR, VSAG_FILE_IO_PREFIX "failed to close serialized file");
+            return make_error(VSAG_READ_ERROR,
+                              VSAG_FILE_IO_PREFIX "failed to close serialized file");
         }
         return nullptr;
     });

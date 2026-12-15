@@ -523,6 +523,63 @@ TEST_CASE("vsag_c_api flat float32 batch search", "[vsag_c_api][ut]") {
                                                   nullptr)) != VSAG_SUCCESS);
 }
 
+TEST_CASE("vsag_c_api batch float32 search reports native count under IVF routing",
+          "[vsag_c_api][ut]") {
+    // Routing answers with bucket IDs: the native count is scan_buckets_count, which the k-wide
+    // output rows cannot fully hold. The batch entry copies the first k and must report the
+    // native count in out_counts rather than silently truncating it to k.
+    const char* ivf_param = R"({
+        "dtype": "float32", "metric_type": "l2", "dim": 128,
+        "index_param": {"buckets_count": 4, "base_quantization_type": "sq8",
+                        "use_reorder": false}
+    })";
+    auto index = make_index("ivf", ivf_param);
+    TestData data;
+    auto base = make_dense(data.datas.data(), num_vectors, data.ids.data());
+    REQUIRE_OK(vsag_index_build(index.get(), base.get()));
+
+    constexpr int64_t k = 2;
+    constexpr uint64_t num_queries = 3;
+    const char* routing_parameters =
+        R"({"ivf": {"disable_bucket_scan": true, "scan_buckets_count": 3}})";
+    std::vector<int64_t> ids(num_queries * k, -1);
+    std::vector<float> dists(num_queries * k, -1.0F);
+    std::vector<int64_t> counts(num_queries, 0);
+    REQUIRE_OK(vsag_index_knn_search_float32(index.get(),
+                                             data.datas.data(),
+                                             num_queries,
+                                             dim,
+                                             k,
+                                             routing_parameters,
+                                             nullptr,
+                                             ids.data(),
+                                             dists.data(),
+                                             counts.data()));
+    for (uint64_t i = 0; i < num_queries; ++i) {
+        REQUIRE(counts[i] == 3);
+        // Only the first k entries are copied; the untouched slots stay sentinel-filled.
+        REQUIRE(ids[i * k] != -1);
+    }
+
+    // Without routing the count stays bounded by k. IVF accepts its own search
+    // parameter block here, not the hgraph one the other cases share.
+    const char* plain_parameters = R"({"ivf": {"scan_buckets_count": 3}})";
+    std::fill(counts.begin(), counts.end(), 0);
+    REQUIRE_OK(vsag_index_knn_search_float32(index.get(),
+                                             data.datas.data(),
+                                             num_queries,
+                                             dim,
+                                             k,
+                                             plain_parameters,
+                                             nullptr,
+                                             ids.data(),
+                                             dists.data(),
+                                             counts.data()));
+    for (uint64_t i = 0; i < num_queries; ++i) {
+        REQUIRE(counts[i] == k);
+    }
+}
+
 TEST_CASE("vsag_c_api distances, clone and export model", "[vsag_c_api][ut]") {
     TestData data;
     auto index = data.BuildIndex();

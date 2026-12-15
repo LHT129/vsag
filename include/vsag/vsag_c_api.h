@@ -409,8 +409,12 @@ vsag_index_range_search(const vsag_index_t* index,
  * Hot path for dense float32 queries: one call, no handles and no allocation by the caller.
  * Runs `num_queries` searches one after another on the calling thread. `queries` holds
  * num_queries * dim values. `out_ids` and `out_distances` hold num_queries * k entries; row i
- * receives the results of query i, and slots beyond `out_counts[i]` are left untouched.
- * `filter` and `out_counts` may be NULL.
+ * receives the results of query i, and slots beyond `min(out_counts[i], k)` are left untouched.
+ * `out_counts[i]` is the native result count: at most k normally, but with IVF bucket
+ * routing (`ivf.disable_bucket_scan` + `ivf.scan_buckets_count`) it is the number of
+ * routed buckets, which can exceed k while only the first k rows are copied out.
+ * `filter` and `out_counts` may be NULL; callers routing with `scan_buckets_count` > k
+ * should size k accordingly or re-query through `vsag_index_knn_search`.
  */
 vsag_error_t*
 vsag_index_knn_search_float32(const vsag_index_t* index,
